@@ -708,11 +708,11 @@ async def badge(
 
     with closing(get_db()) as conn, conn.cursor() as cur:
         if not is_preview and not rate_limit_exceeded and not is_owner:
-            # 1a. Burst collapse: a second counted load of this profile by the same client
-            #     type within BURST_SECONDS is the same page load, not a new visitor.
+            # 1a. Burst collapse: a second load of this profile by the same client
+            #     type within BURST_SECONDS of a non-collapsed load is the same page load.
             cur.execute(
                 """SELECT 1 FROM hits
-                WHERE username = %s AND via_camo = %s AND counted_unique = 1 AND ts > %s
+                WHERE username = %s AND via_camo = %s AND burst_collapsed = 0 AND ts > %s
                 LIMIT 1""",
                 (user, is_camo, now - BURST_SECONDS),
             )
