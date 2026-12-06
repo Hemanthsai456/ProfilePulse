@@ -614,7 +614,7 @@ def normalize_metric(metric: str) -> str:
         return "windows"
     raise HTTPException(
         status_code=400,
-        detail="Metric must be one of: 'both' (default: unique visitors & total views), 'unique' (Unique visitors), 'today' (Visitors today), 'loads' (Total views), or 'windows' (Active windows).",
+        detail="Metric must be one of: 'both' (default: Unique visitors & Total views), 'unique' (Unique visitors), 'today' (Views today), 'loads' (Total views), or 'windows' (Active windows).",
     )
 
 
@@ -660,7 +660,7 @@ async def badge(
     request: Request,
     label2_color: str = Query("", description="Custom badge color for the right label (hex code or name). Dual and split badges only."),
     color2: str = Query("", description="Custom badge color for the right counter (hex code or name). Dual and split badges only."),
-    metric: str = Query("both", description="Metric: 'both' (unique visitors & total views, default), 'unique' (all-time), 'today', 'loads', or 'windows'"),
+    metric: str = Query("both", description="Metric: 'both' (Unique visitors & Total views, default), 'unique' (all-time), 'today' (loads today), 'loads' (all-time loads), or 'windows'"),
     view: str = Query("", description="Badge style view: 'split' (shows today · total) or standard"),
     label: str = Query("", description="Custom label for the badge"),
     color: str = Query("", description="Custom badge color for right side (hex code or name)"),
@@ -838,27 +838,27 @@ async def badge(
 
     if use_source == "direct":
         total_unique = tot["direct_uniques"]
-        today_unique = today_stats["direct_uniques"]
+        today_loads = today_stats["direct_loads"]
         total_loads = tot["direct_loads"]
         total_windows = tot["camo_windows"]
     elif use_source == "all":
         total_unique = tot["camo_uniques"] + tot["direct_uniques"]
-        today_unique = today_stats["camo_uniques"] + today_stats["direct_uniques"]
+        today_loads = today_stats["camo_loads"] + today_stats["direct_loads"]
         total_loads = tot["camo_loads"] + tot["direct_loads"]
         total_windows = tot["camo_windows"]
     else:  # 'camo' (production default)
         total_unique = tot["camo_uniques"]
-        today_unique = today_stats["camo_uniques"]
+        today_loads = today_stats["camo_loads"]
         total_loads = tot["camo_loads"]
         total_windows = tot["camo_windows"]
 
     # Compute label and display value
     if view == "split":
-        display_label = label[:32] if label else "Unique visitors today"
-        display_value = f"{format_number(today_unique)} today · {format_number(total_unique)} total"
+        display_label = label[:32] if label else "Views"
+        display_value = f"{format_number(today_loads)} today · {format_number(total_loads)} total"
     elif metric_type == "today":
-        display_label = label[:32] if label else "Visitors today"
-        display_value = format_number(today_unique)
+        display_label = label[:32] if label else "Views today"
+        display_value = format_number(today_loads)
     elif metric_type == "windows":
         display_label = label[:32] if label else "Active windows"
         display_value = format_number(total_windows)
@@ -878,7 +878,7 @@ async def badge(
     four_part = (not label) and (view == "split" or metric_type == "both")
     if four_part:
         if view == "split":
-            texts = ("Unique visitors today", format_number(today_unique), "Total views", format_number(total_unique))
+            texts = ("Views today", format_number(today_loads), "Total views", format_number(total_loads))
         else:
             texts = ("Unique visitors", format_number(total_unique), "Total views", format_number(total_loads))
         svg_content = render_svg_parts([
@@ -1069,7 +1069,7 @@ def report(username: str) -> dict[str, Any]:
             if TRUST_PROXY
             else "Connecting host only (GitHub proxy). Repeat visitors cannot be told apart; counts are undercounted."
         ),
-        "today_definition": "Visitors first counted today, IST (+05:30). Repeat visits within the dedupe period are not counted again.",
+        "today_definition": "Badge loads counted today, IST (+05:30).",
         "what_this_measures": (
             "Unique visitors are counted by IP-derived keys and can be inaccurate when IP addresses change. "
             "Total views are the number of times GitHub's image proxy fetched this badge. "

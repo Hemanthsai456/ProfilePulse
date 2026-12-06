@@ -40,7 +40,7 @@ GitHub README images are fetched through GitHub's Camo proxy (`camo.githubuserco
 ## 3. Database Tables (PostgreSQL with psycopg v3)
 
 - **`user_totals`**: Fast $O(1)$ read table storing cumulative camo and direct unique/load/window counters per username.
-- **`daily_stats`**: Aggregate daily counters per `(username, day)`. Retained indefinitely.
+- **`daily_stats`**: Aggregate daily counters per `(username, day)` (used by the `today` views metric and `/report`). Retained indefinitely.
 - **`visitor_seen`**: Visitor dedupe table with primary key `(username, visitor_key, via_camo)` and `last_counted`. A visitor is counted again only after `PROFILEPULSE_DEDUPE_DAYS`. Rows older than that are deleted, so visitor hashes are not kept longer than needed.
 - **`daily_uniques`**: Legacy table from the daily-key design. No longer written. Existing rows are kept and pruned after 30 days. Planned for removal once no one needs the history.
 - **`active_windows`**: Deduplication table for 30-minute time blocks `(username, window_id, via_camo)`. Pruned after 30 days.

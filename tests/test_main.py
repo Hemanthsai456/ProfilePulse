@@ -285,7 +285,7 @@ def test_report_states_viewer_identity_and_trust(client, monkeypatch):
     rep = client.get("/report/trustuser").json()
     assert rep["trust_proxy"] is False
     assert "undercounted" in rep["viewer_identity"]
-    assert rep["today_definition"].startswith("Visitors first counted today")
+    assert rep["today_definition"].startswith("Badge loads counted today")
     assert rep["burst_collapses"] == 0
 
 
@@ -354,16 +354,17 @@ def test_badge_views_split_and_today(client):
     assert unique_resp.status_code == 200
     assert "Unique visitors" in unique_resp.text
 
-    # Split view (Unique visitors today · Total views)
+    # Second load from same viewer increments today loads (2), not uniques
     split_resp = client.get("/badge/splituser?view=split", headers=camo_headers)
     assert split_resp.status_code == 200
-    assert "Unique visitors today" in split_resp.text
+    assert "Views today" in split_resp.text
     assert "Total views" in split_resp.text
 
-    # Today metric
+    # Today metric counts loads, not uniques
     today_resp = client.get("/badge/splituser?metric=today", headers=camo_headers)
     assert today_resp.status_code == 200
-    assert "Visitors today" in today_resp.text
+    assert "Views today" in today_resp.text
+    assert ">4<" in today_resp.text
 
     # Loads and windows metrics
     loads_resp = client.get("/badge/splituser?metric=loads", headers=camo_headers)
@@ -373,8 +374,6 @@ def test_badge_views_split_and_today(client):
     windows_resp = client.get("/badge/splituser?metric=windows", headers=camo_headers)
     assert windows_resp.status_code == 200
     assert "Active windows" in windows_resp.text
-
-
 def test_report_includes_loads_by_day_and_what_this_measures(client):
     require_test_db()
     client.get("/badge/reportfields", headers={"User-Agent": "github-camo (rf)"})
