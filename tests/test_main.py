@@ -131,7 +131,7 @@ def test_privacy_endpoint(client):
 
 def test_badge_security_and_cache_headers(client):
     require_test_db()
-    for endpoint in ("/badge/testuser", "/badge/testuser/unique", "/badge/testuser/both"):
+    for endpoint in ("/badge/testuser", "/badge/testuser.svg"):
         response = client.get(endpoint, headers={"User-Agent": "github-camo (abc)"})
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/svg+xml"
@@ -162,16 +162,16 @@ def test_atomic_unique_deduplication(client, monkeypatch):
     # Two camo requests from the same viewer IP count once
     camo_headers = {"User-Agent": "github-camo (123)", "X-Forwarded-For": "198.51.100.10"}
     client.get("/badge/uniquetest", headers=camo_headers)
-    resp = client.get("/badge/uniquetest/unique", headers=camo_headers)
-
-    assert resp.status_code == 200
-    assert ">1<" in resp.text
+    client.get("/badge/uniquetest", headers=camo_headers)
+    rep = client.get("/report/uniquetest").json()
+    assert rep["metrics"]["camo_proxied"]["total_uniques_est"] == 1
 
     # A different viewer IP is a second unique visitor
     other_headers = {"User-Agent": "github-camo (456)", "X-Forwarded-For": "198.51.100.11"}
     client.get("/badge/uniquetest", headers=other_headers)
-    resp3 = client.get("/badge/uniquetest/unique", headers=other_headers)
-    assert ">2<" in resp3.text
+    client.get("/badge/uniquetest", headers=other_headers)
+    rep2 = client.get("/report/uniquetest").json()
+    assert rep2["metrics"]["camo_proxied"]["total_uniques_est"] == 2
 
 
 def test_double_fetch_in_one_page_load_counts_once(client, monkeypatch):
@@ -369,25 +369,18 @@ def test_badge_views_split_and_today(client):
     camo_headers = {"User-Agent": "github-camo (abc)"}
     default_resp = client.get("/badge/splituser", headers=camo_headers)
     assert default_resp.status_code == 200
-    assert "Unique visitors" in default_resp.text
+    assert "Views today" in default_resp.text
     assert "Total views" in default_resp.text
 
-    # Dedicated /unique endpoint
-    unique_resp = client.get("/badge/splituser/unique", headers=camo_headers)
-    assert unique_resp.status_code == 200
-    assert "Unique visitors" in unique_resp.text
+    # Removed unique endpoint and metric
+    assert client.get("/badge/splituser/unique", headers=camo_headers).status_code == 404
+    assert client.get("/badge/splituser?metric=unique", headers=camo_headers).status_code == 400
 
-    # Second load from same viewer increments today loads (2), not uniques
-    split_resp = client.get("/badge/splituser?view=split", headers=camo_headers)
-    assert split_resp.status_code == 200
-    assert "Views today" in split_resp.text
-    assert "Total views" in split_resp.text
-
-    # Today metric counts loads, not uniques
+    # Today metric counts loads
     today_resp = client.get("/badge/splituser?metric=today", headers=camo_headers)
     assert today_resp.status_code == 200
     assert "Views today" in today_resp.text
-    assert ">4<" in today_resp.text
+    assert ">2<" in today_resp.text
 
     # Loads and windows metrics
     loads_resp = client.get("/badge/splituser?metric=loads", headers=camo_headers)

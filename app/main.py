@@ -603,19 +603,17 @@ def rate_limited(client_id: str, limit: int = RATE_LIMIT_PER_MIN) -> bool:
 def normalize_metric(metric: str) -> str:
     """Normalize metric aliases to standard keys."""
     m = metric.strip().lower()
-    if m in ("both", "combined", "views_visits", "default"):
-        return "both"
-    if m in ("unique", "uniques", "total", "total_unique"):
-        return "unique"
-    if m in ("today", "daily", "today_unique"):
+    if m in ("split", "today_total", "both", "default"):
+        return "split"
+    if m in ("today", "daily"):
         return "today"
-    if m in ("loads", "load", "badge_loads"):
+    if m in ("loads", "load", "badge_loads", "total"):
         return "loads"
     if m in ("windows", "window", "active", "active_windows"):
         return "windows"
     raise HTTPException(
         status_code=400,
-        detail="Metric must be one of: 'both' (default: Unique visitors & Total views), 'unique' (Unique visitors), 'today' (Views today), 'loads' (Total views), or 'windows' (Active windows).",
+        detail="Metric must be one of: 'split' (default: Views today & Total views), 'today' (Views today), 'loads' (Total views), or 'windows' (Active windows).",
     )
 
 
@@ -661,7 +659,7 @@ async def badge(
     request: Request,
     label2_color: str = Query("", description="Custom badge color for the right label (hex code or name). Dual and split badges only."),
     color2: str = Query("", description="Custom badge color for the right counter (hex code or name). Dual and split badges only."),
-    metric: str = Query("both", description="Metric: 'both' (Unique visitors & Total views, default), 'unique' (all-time), 'today' (loads today), 'loads' (all-time loads), or 'windows'"),
+    metric: str = Query("split", description="Metric: 'split' (Views today & Total views, default), 'today' (loads today), 'loads' (all-time loads), or 'windows'"),
     view: str = Query("", description="Badge style view: 'split' (shows today · total) or standard"),
     label: str = Query("", description="Custom label for the badge"),
     color: str = Query("", description="Custom badge color for right side (hex code or name)"),
@@ -847,23 +845,20 @@ async def badge(
         use_source = "all"
 
     if use_source == "direct":
-        total_unique = tot["direct_uniques"]
         today_loads = today_stats["direct_loads"]
         total_loads = tot["direct_loads"]
         total_windows = tot["camo_windows"]
     elif use_source == "all":
-        total_unique = tot["camo_uniques"] + tot["direct_uniques"]
         today_loads = today_stats["camo_loads"] + today_stats["direct_loads"]
         total_loads = tot["camo_loads"] + tot["direct_loads"]
         total_windows = tot["camo_windows"]
     else:  # 'camo' (production default)
-        total_unique = tot["camo_uniques"]
         today_loads = today_stats["camo_loads"]
         total_loads = tot["camo_loads"]
         total_windows = tot["camo_windows"]
 
     # Compute label and display value
-    if view == "split":
+    if view == "split" or metric_type == "split":
         display_label = label[:32] if label else "Views"
         display_value = f"{format_number(today_loads)} today · {format_number(total_loads)} total"
     elif metric_type == "today":
@@ -872,25 +867,16 @@ async def badge(
     elif metric_type == "windows":
         display_label = label[:32] if label else "Active windows"
         display_value = format_number(total_windows)
-    elif metric_type == "loads":
+    else:  # 'loads'
         display_label = label[:32] if label else "Total views"
         display_value = format_number(total_loads)
-    elif metric_type == "unique":
-        display_label = label[:32] if label else "Unique visitors"
-        display_value = format_number(total_unique)
-    else:  # 'both' (default)
-        display_label = label[:32] if label else "Unique visitors"
-        display_value = f"{format_number(total_loads)} total views"
 
     effective_label_color = labelColor if labelColor is not None else label_color
-    # Dual and split badges have two sides, each with a label and a counter, so each part gets its own color.
+    # Split/default badges have two sides, each with a label and a counter, so each part gets its own color.
     # A custom label keeps the single-text layout.
-    four_part = (not label) and (view == "split" or metric_type == "both")
+    four_part = (not label) and (view == "split" or metric_type == "split")
     if four_part:
-        if view == "split":
-            texts = ("Views today", format_number(today_loads), "Total views", format_number(total_loads))
-        else:
-            texts = ("Unique visitors", format_number(total_unique), "Total views", format_number(total_loads))
+        texts = ("Views today", format_number(today_loads), "Total views", format_number(total_loads))
         svg_content = render_svg_parts([
             (texts[0], effective_label_color),
             (texts[1], color),
@@ -912,80 +898,6 @@ async def badge(
         headers["X-RateLimit-Exceeded"] = "true"
 
     return Response(content=svg_content, media_type="image/svg+xml", headers=headers)
-
-
-@app.get("/badge/{username}/unique")
-@app.get("/badge/{username}/unique.svg")
-async def badge_unique(
-    username: str,
-    request: Request,
-    label: str = Query("", description="Custom label for the badge"),
-    color: str = Query("", description="Custom badge color (hex code or name)"),
-    label_color: str = Query("", description="Custom badge color for left side (hex code or name)"),
-    labelColor: str | None = Query(None, description="CamelCase alias for label_color"),
-    source: str = Query(
-        "camo",
-        description="Traffic source to count: 'camo' (GitHub proxy views only), 'all', or 'direct'",
-    ),
-    preview: bool = Query(
-        False,
-        description="If true, do not increment or record hit (useful for previewing without counting)",
-    ),
-    ignore_owner: bool | None = Query(None, description="Deprecated alias for preview"),
-):
-    """Serve the standalone unique visitors badge for a GitHub username."""
-    return await badge(
-        username=username,
-        request=request,
-        metric="unique",
-        view="",
-        label=label,
-        color=color,
-        label_color=label_color,
-        labelColor=labelColor,
-        source=source,
-        preview=preview,
-        ignore_owner=ignore_owner,
-    )
-
-
-@app.get("/badge/{username}/both")
-@app.get("/badge/{username}/both.svg")
-async def badge_both(
-    username: str,
-    request: Request,
-    label2_color: str = Query("", description="Custom badge color for the right label (hex code or name)"),
-    color2: str = Query("", description="Custom badge color for the right counter (hex code or name)"),
-    label: str = Query("", description="Custom label for the badge"),
-    color: str = Query("", description="Custom badge color (hex code or name)"),
-    label_color: str = Query("", description="Custom badge color for left side (hex code or name)"),
-    labelColor: str | None = Query(None, description="CamelCase alias for label_color"),
-    source: str = Query(
-        "camo",
-        description="Traffic source to count: 'camo' (GitHub proxy views only), 'all', or 'direct'",
-    ),
-    preview: bool = Query(
-        False,
-        description="If true, do not increment or record hit (useful for previewing without counting)",
-    ),
-    ignore_owner: bool | None = Query(None, description="Deprecated alias for preview"),
-):
-    """Serve the dual unique views and total visits badge for a GitHub username."""
-    return await badge(
-        username=username,
-        request=request,
-        metric="both",
-        view="",
-        label=label,
-        color=color,
-        label_color=label_color,
-        labelColor=labelColor,
-        label2_color=label2_color,
-        color2=color2,
-        source=source,
-        preview=preview,
-        ignore_owner=ignore_owner,
-    )
 
 
 @app.get("/report/{username}")

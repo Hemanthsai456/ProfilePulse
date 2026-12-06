@@ -41,13 +41,13 @@ Embed the badge in your GitHub README using your deployed host:
 
 | Parameter | Options / Format | Description |
 |---|---|---|
-| `metric` | `both` (default), `unique`, `today`, `loads`, `windows` | Metric to display: both (`Unique visitors` on left & `Total views` on right), unique visitors (all-time), views today (loads today), total views (all-time loads), or active 30-min windows. |
-| `view` | `split`, standard (default) | `split` displays both today's views and total views (`Views today | X | Total views | Y`). |
+| `metric` | `split` (default), `today`, `loads`, `windows` | Metric to display: split (`Views today` on left & `Total views` on right), views today, total views (all-time loads), or active 30-min windows. |
+| `view` | `split` (default), standard | `split` displays both today's views and total views (`Views today | X | Total views | Y`). |
 | `label` | String (e.g. `Views`) | Custom label on the left side of the badge. |
 | `color` | Hex (`4c1`, `#0969da`) or name (`blue`, `green`, `orange`) | Custom color for the main/left counter (default: green `#2ea043`). |
 | `label_color` | Hex (`2ea043`, `#555`) or name (`green`, `blue`) | Custom color for the left label (default: grey `#555555`, alias: `labelColor`). |
-| `label2_color`| Hex or name | Custom color for the right label in dual and split badges (defaults to `label_color`). |
-| `color2`      | Hex or name | Custom color for the right counter in dual and split badges (defaults to `color`). |
+| `label2_color`| Hex or name | Custom color for the right label in split badges (defaults to `label_color`). |
+| `color2`      | Hex or name | Custom color for the right counter in split badges (defaults to `color`). |
 | `source` | `camo` (default), `all`, `direct` | Traffic source filter. In production, default `camo` counts only GitHub proxy hits. |
 | `preview` | `true`, `false` (default) | Renders the badge without incrementing or recording hits (alias: `ignore_owner`). |
 
@@ -55,69 +55,56 @@ Embed the badge in your GitHub README using your deployed host:
 
 Select and copy any variation below directly into your GitHub profile `README.md` (replace `YOUR-HOST` and `YOUR_GITHUB_USERNAME`):
 
-#### 1. Unique visitors & Total views (Default)
-Displays unique visitors on the left and total views on the right (`Unique visitors | X | Total views | Y`):
+#### 1. Views today & Total views (Default)
+Displays today's badge loads on the left and total badge loads on the right (`Views today | X | Total views | Y`):
 ```markdown
 [![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
-Unique visitors is an estimate based on network addresses, which change. Total views counts badge fetches; GitHub caches images, so it undercounts real views.
+Total views counts badge fetches; GitHub caches images, so it is a lower bound on real profile views.
 
-#### 2. Standalone Unique visitors
-Displays all-time unique visitors on the right (`Unique visitors | X`):
-```markdown
-[![Unique visitors](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME/unique)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
-```
-*(Also available via query parameter: `https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=unique`)*
-
-#### 3. Views today
+#### 2. Views today
 Displays total badge loads for the current day (resets at 00:00 IST, `Views today | X`):
 ```markdown
 [![Views today](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=today)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 4. Split View (Views today · Total views)
-Displays both today's views and all-time total views within a single badge (`Views today | X | Total views | Y`):
-```markdown
-[![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?view=split)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
-```
-
-#### 5. Total views (Raw Impressions)
+#### 3. Total views (All-Time Impressions)
 Displays total times the badge has been fetched and rendered, including repeated loads (`Total views | X`):
 ```markdown
 [![Total views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=loads)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 6. Active windows (30-Minute Blocks)
+#### 4. Active windows (30-Minute Blocks)
 Displays the count of distinct 30-minute visitor activity blocks (`Active windows | X`):
 ```markdown
 [![Active windows](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=windows)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 7. Custom Label & Color
+#### 5. Custom Label & Color
 Customizes the badge text and right-side color (e.g., `blue`, `green`, `brightgreen`, `orange`, `red`, `yellow`, `gray`, or hex code `#0969da`):
 ```markdown
-[![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?label=Profile+Views&color=blue)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
+[![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=loads&label=Profile+Views&color=blue)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 8. Four-Part Dual Badge with Custom Colors
+#### 6. Four-Part Split Badge with Custom Colors
 Independently style each segment of the default badge (e.g., green on the left, blue `#2C81F5` on the right):
 ```markdown
 [![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?label_color=2ea043&color=2ea043&label2_color=2C81F5&color2=2C81F5)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 9. Side-by-Side Badges (Two Badges on One Line)
+#### 7. Side-by-Side Badges (Two Badges on One Line)
 Render any two independent metrics side-by-side on GitHub by placing them without a blank line break:
 ```markdown
 [![Total views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=loads&color=2C81F5)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME) [![Views today](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=today&color=2ea043)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 10. Split View with Custom Styling
-Combines split metrics (`Views today | X | Total views | Y`) with custom label and branding color:
+#### 8. Split View with Custom Label
+Combines split metrics (`X today · Y total`) with a custom label and branding color:
 ```markdown
-[![Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?view=split&label=Views&color=2ea043)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
+[![Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?label=Views&color=2ea043)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 
-#### 11. Preview Mode (Non-Incrementing)
+#### 9. Preview Mode (Non-Incrementing)
 Renders the badge live without incrementing counters or logging hits — ideal for testing layouts:
 ```markdown
 [![Preview](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?preview=true)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
