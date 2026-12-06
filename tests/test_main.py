@@ -285,7 +285,7 @@ def test_report_states_viewer_identity_and_trust(client, monkeypatch):
     rep = client.get("/report/trustuser").json()
     assert rep["trust_proxy"] is False
     assert "undercounted" in rep["viewer_identity"]
-    assert rep["today_definition"].startswith("Badge loads counted today")
+    assert rep["today_definition"].startswith("Unique Camo-based IP views counted today")
     assert rep["burst_collapses"] == 0
 
 
@@ -376,20 +376,39 @@ def test_badge_views_split_and_today(client):
     assert client.get("/badge/splituser/unique", headers=camo_headers).status_code == 404
     assert client.get("/badge/splituser?metric=unique", headers=camo_headers).status_code == 400
 
-    # Today metric counts loads
+    # Today metric uses daily Camo-IP deduplication (still 1 for same visitor today)
     today_resp = client.get("/badge/splituser?metric=today", headers=camo_headers)
     assert today_resp.status_code == 200
     assert "Views today" in today_resp.text
-    assert ">2<" in today_resp.text
+    assert ">1<" in today_resp.text
 
     # Loads and windows metrics
     loads_resp = client.get("/badge/splituser?metric=loads", headers=camo_headers)
     assert loads_resp.status_code == 200
     assert "Total views" in loads_resp.text
+    assert ">3<" in loads_resp.text
 
     windows_resp = client.get("/badge/splituser?metric=windows", headers=camo_headers)
     assert windows_resp.status_code == 200
     assert "Active windows" in windows_resp.text
+
+
+def test_today_views_reset_daily_at_ist_midnight(client, monkeypatch):
+    require_test_db()
+    camo_headers = {"User-Agent": "github-camo (daily)", "X-Forwarded-For": "198.51.100.77"}
+    monkeypatch.setattr(app_module, "TRUST_PROXY", True)
+    monkeypatch.setattr(app_module, "BURST_SECONDS", 0)
+
+    # Day 1: same visitor counts once today
+    monkeypatch.setattr(app_module, "ist_day", lambda _ts: "2026-12-06")
+    client.get("/badge/dailyuser", headers=camo_headers)
+    r1 = client.get("/badge/dailyuser?metric=today", headers=camo_headers)
+    assert ">1<" in r1.text
+
+    # Day 2 (after IST midnight): counter refreshes and counts the visitor again for the new day
+    monkeypatch.setattr(app_module, "ist_day", lambda _ts: "2026-12-07")
+    r2 = client.get("/badge/dailyuser?metric=today", headers=camo_headers)
+    assert ">1<" in r2.text
 def test_report_includes_loads_by_day_and_what_this_measures(client):
     require_test_db()
     client.get("/badge/reportfields", headers={"User-Agent": "github-camo (rf)"})

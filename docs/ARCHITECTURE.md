@@ -42,7 +42,7 @@ GitHub README images are fetched through GitHub's Camo proxy (`camo.githubuserco
 - **`user_totals`**: Fast $O(1)$ read table storing cumulative camo and direct unique/load/window counters per username.
 - **`daily_stats`**: Aggregate daily counters per `(username, day)` (used by the `today` views metric and `/report`). Retained indefinitely.
 - **`visitor_seen`**: Visitor dedupe table with primary key `(username, visitor_key, via_camo)` and `last_counted`. Kept permanently by default (`PROFILEPULSE_DEDUPE_DAYS=0`) so repeat visitors are never counted again; if `PROFILEPULSE_DEDUPE_DAYS > 0`, rows older than that are pruned.
-- **`daily_uniques`**: Legacy table from the daily-key design. No longer written. Existing rows are kept and pruned after 30 days. Planned for removal once no one needs the history.
+- **`daily_uniques`**: Daily Camo-IP deduplication table `(username, day, visitor_key)` used to refresh `Views today` every day at 00:00 IST. Pruned after 30 days.
 - **`active_windows`**: Deduplication table for 30-minute time blocks `(username, window_id, via_camo)`. Pruned after 30 days.
 - **`hits`**: Telemetry log storing timestamp (`DOUBLE PRECISION`), IST timestamp (`ts_ist`), day, username, visitor hash, coarse client category, camo flag, conditional flag, unique flag, burst-collapse flag, X-Forwarded-For entry count (`xff_count`), and IP version (`ip_version`). Never stores raw IPs. Pruned after 30 days.
 

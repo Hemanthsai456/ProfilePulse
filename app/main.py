@@ -659,7 +659,7 @@ async def badge(
     request: Request,
     label2_color: str = Query("", description="Custom badge color for the right label (hex code or name). Dual and split badges only."),
     color2: str = Query("", description="Custom badge color for the right counter (hex code or name). Dual and split badges only."),
-    metric: str = Query("split", description="Metric: 'split' (Views today & Total views, default), 'today' (loads today), 'loads' (all-time loads), or 'windows'"),
+    metric: str = Query("split", description="Metric: 'split' (Views today & Total views, default), 'today' (daily Camo-IP unique views), 'loads' (all-time loads), or 'windows'"),
     view: str = Query("", description="Badge style view: 'split' (shows today · total) or standard"),
     label: str = Query("", description="Custom label for the badge"),
     color: str = Query("", description="Custom badge color for right side (hex code or name)"),
@@ -723,28 +723,39 @@ async def badge(
             burst_collapsed = 1 if in_burst else 0
             if in_burst:
                 counted_unique = 0
-            elif DEDUPE_DAYS <= 0:
-                cur.execute(
-                    """INSERT INTO visitor_seen (username, visitor_key, via_camo, last_counted, last_counted_ist)
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (username, visitor_key, via_camo) DO NOTHING
-                    RETURNING 1""",
-                    (user, key, is_camo, now, stamp),
-                )
-                counted_unique = 1 if cur.fetchone() else 0
+                counted_today_unique = 0
             else:
-                cutoff = now - (DEDUPE_DAYS * 86400.0)
+                if DEDUPE_DAYS <= 0:
+                    cur.execute(
+                        """INSERT INTO visitor_seen (username, visitor_key, via_camo, last_counted, last_counted_ist)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (username, visitor_key, via_camo) DO NOTHING
+                        RETURNING 1""",
+                        (user, key, is_camo, now, stamp),
+                    )
+                    counted_unique = 1 if cur.fetchone() else 0
+                else:
+                    cutoff = now - (DEDUPE_DAYS * 86400.0)
+                    cur.execute(
+                        """INSERT INTO visitor_seen (username, visitor_key, via_camo, last_counted, last_counted_ist)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (username, visitor_key, via_camo) DO UPDATE SET
+                            last_counted = EXCLUDED.last_counted,
+                            last_counted_ist = EXCLUDED.last_counted_ist
+                        WHERE visitor_seen.last_counted < %s
+                        RETURNING 1""",
+                        (user, key, is_camo, now, stamp, cutoff),
+                    )
+                    counted_unique = 1 if cur.fetchone() else 0
+
+                # Daily Camo-IP deduplication: resets every day at 00:00 IST
                 cur.execute(
-                    """INSERT INTO visitor_seen (username, visitor_key, via_camo, last_counted, last_counted_ist)
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (username, visitor_key, via_camo) DO UPDATE SET
-                        last_counted = EXCLUDED.last_counted,
-                        last_counted_ist = EXCLUDED.last_counted_ist
-                    WHERE visitor_seen.last_counted < %s
-                    RETURNING 1""",
-                    (user, key, is_camo, now, stamp, cutoff),
+                    """INSERT INTO daily_uniques (username, day, visitor_key, via_camo, ts, first_seen_ist)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (username, day, visitor_key) DO NOTHING""",
+                    (user, day, key, is_camo, now, stamp),
                 )
-                counted_unique = 1 if cur.fetchone() else 0
+                counted_today_unique = 1 if cur.rowcount > 0 else 0
 
             # 2. Atomic active window insertion
             cur.execute(
@@ -796,10 +807,10 @@ async def badge(
                 (
                     user,
                     day,
-                    counted_unique if is_camo else 0,
+                    counted_today_unique if is_camo else 0,
                     1 if is_camo else 0,
                     counted_window if is_camo else 0,
-                    counted_unique if not is_camo else 0,
+                    counted_today_unique if not is_camo else 0,
                     1 if not is_camo else 0,
                 ),
             )
@@ -845,25 +856,25 @@ async def badge(
         use_source = "all"
 
     if use_source == "direct":
-        today_loads = today_stats["direct_loads"]
+        today_unique = today_stats["direct_uniques"]
         total_loads = tot["direct_loads"]
         total_windows = tot["camo_windows"]
     elif use_source == "all":
-        today_loads = today_stats["camo_loads"] + today_stats["direct_loads"]
+        today_unique = today_stats["camo_uniques"] + today_stats["direct_uniques"]
         total_loads = tot["camo_loads"] + tot["direct_loads"]
         total_windows = tot["camo_windows"]
     else:  # 'camo' (production default)
-        today_loads = today_stats["camo_loads"]
+        today_unique = today_stats["camo_uniques"]
         total_loads = tot["camo_loads"]
         total_windows = tot["camo_windows"]
 
     # Compute label and display value
     if view == "split" or metric_type == "split":
         display_label = label[:32] if label else "Views"
-        display_value = f"{format_number(today_loads)} today · {format_number(total_loads)} total"
+        display_value = f"{format_number(today_unique)} today · {format_number(total_loads)} total"
     elif metric_type == "today":
         display_label = label[:32] if label else "Views today"
-        display_value = format_number(today_loads)
+        display_value = format_number(today_unique)
     elif metric_type == "windows":
         display_label = label[:32] if label else "Active windows"
         display_value = format_number(total_windows)
@@ -876,7 +887,7 @@ async def badge(
     # A custom label keeps the single-text layout.
     four_part = (not label) and (view == "split" or metric_type == "split")
     if four_part:
-        texts = ("Views today", format_number(today_loads), "Total views", format_number(total_loads))
+        texts = ("Views today", format_number(today_unique), "Total views", format_number(total_loads))
         svg_content = render_svg_parts([
             (texts[0], effective_label_color),
             (texts[1], color),
@@ -991,7 +1002,7 @@ def report(username: str) -> dict[str, Any]:
             if TRUST_PROXY
             else "Connecting host only (GitHub proxy). Repeat visitors cannot be told apart; counts are undercounted."
         ),
-        "today_definition": "Badge loads counted today, IST (+05:30).",
+        "today_definition": "Unique Camo-based IP views counted today, IST (+05:30). Resets daily at 00:00 IST.",
         "what_this_measures": (
             "Unique visitors are counted by IP-derived keys and can be inaccurate when IP addresses change. "
             "Total views are the number of times GitHub's image proxy fetched this badge. "

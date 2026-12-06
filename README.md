@@ -41,7 +41,7 @@ Embed the badge in your GitHub README using your deployed host:
 
 | Parameter | Options / Format | Description |
 |---|---|---|
-| `metric` | `split` (default), `today`, `loads`, `windows` | Metric to display: split (`Views today` on left & `Total views` on right), views today, total views (all-time loads), or active 30-min windows. |
+| `metric` | `split` (default), `today`, `loads`, `windows` | Metric to display: split (`Views today` on left & `Total views` on right), views today (daily Camo-IP unique views, resets at 00:00 IST), total views (all-time loads), or active 30-min windows. |
 | `view` | `split` (default), standard | `split` displays both today's views and total views (`Views today | X | Total views | Y`). |
 | `label` | String (e.g. `Views`) | Custom label on the left side of the badge. |
 | `color` | Hex (`4c1`, `#0969da`) or name (`blue`, `green`, `orange`) | Custom color for the main/left counter (default: green `#2ea043`). |
@@ -56,14 +56,14 @@ Embed the badge in your GitHub README using your deployed host:
 Select and copy any variation below directly into your GitHub profile `README.md` (replace `YOUR-HOST` and `YOUR_GITHUB_USERNAME`):
 
 #### 1. Views today & Total views (Default)
-Displays today's badge loads on the left and total badge loads on the right (`Views today | X | Total views | Y`):
+Displays today's daily Camo-IP unique views (resets at 00:00 IST) on the left and total badge loads on the right (`Views today | X | Total views | Y`):
 ```markdown
 [![Profile Views](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
 Total views counts badge fetches; GitHub caches images, so it is a lower bound on real profile views.
 
 #### 2. Views today
-Displays total badge loads for the current day (resets at 00:00 IST, `Views today | X`):
+Displays daily Camo-IP unique views for the current day (resets every day at 00:00 IST, `Views today | X`):
 ```markdown
 [![Views today](https://YOUR-HOST/badge/YOUR_GITHUB_USERNAME?metric=today)](https://YOUR-HOST/report/YOUR_GITHUB_USERNAME)
 ```
