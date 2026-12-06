@@ -614,7 +614,7 @@ def normalize_metric(metric: str) -> str:
         return "windows"
     raise HTTPException(
         status_code=400,
-        detail="Metric must be one of: 'both' (default: unique views & total visits), 'unique' (Total Uniques), 'today' (Today's Uniques), 'loads' (Badge Loads), or 'windows' (Active Windows).",
+        detail="Metric must be one of: 'both' (default: unique visitors & total views), 'unique' (Unique visitors), 'today' (Visitors today), 'loads' (Total views), or 'windows' (Active windows).",
     )
 
 
@@ -660,7 +660,7 @@ async def badge(
     request: Request,
     label2_color: str = Query("", description="Custom badge color for the right label (hex code or name). Dual and split badges only."),
     color2: str = Query("", description="Custom badge color for the right counter (hex code or name). Dual and split badges only."),
-    metric: str = Query("both", description="Metric: 'both' (unique views & total visits, default), 'unique' (all-time), 'today', 'loads', or 'windows'"),
+    metric: str = Query("both", description="Metric: 'both' (unique visitors & total views, default), 'unique' (all-time), 'today', 'loads', or 'windows'"),
     view: str = Query("", description="Badge style view: 'split' (shows today · total) or standard"),
     label: str = Query("", description="Custom label for the badge"),
     color: str = Query("", description="Custom badge color for right side (hex code or name)"),
@@ -854,25 +854,23 @@ async def badge(
 
     # Compute label and display value
     if view == "split":
-        display_label = label[:32] if label else "Visitors (est.)"
+        display_label = label[:32] if label else "Unique visitors today"
         display_value = f"{format_number(today_unique)} today · {format_number(total_unique)} total"
     elif metric_type == "today":
-        display_label = label[:32] if label else "Visitors Today (est.)"
+        display_label = label[:32] if label else "Visitors today"
         display_value = format_number(today_unique)
     elif metric_type == "windows":
-        display_label = label[:32] if label else "Active Windows"
+        display_label = label[:32] if label else "Active windows"
         display_value = format_number(total_windows)
     elif metric_type == "loads":
-        display_label = label[:32] if label else "Badge Loads"
+        display_label = label[:32] if label else "Total views"
         display_value = format_number(total_loads)
     elif metric_type == "unique":
-        display_label = label[:32] if label else "Unique Visitors (est.)"
+        display_label = label[:32] if label else "Unique visitors"
         display_value = format_number(total_unique)
     else:  # 'both' (default)
-        u_suffix = "view" if total_unique == 1 else "views"
-        t_suffix = "visit" if total_loads == 1 else "visits"
-        display_label = label[:32] if label else f"{format_number(total_unique)} unique {u_suffix}"
-        display_value = f"{format_number(total_loads)} total {t_suffix}"
+        display_label = label[:32] if label else "Unique visitors"
+        display_value = f"{format_number(total_loads)} total views"
 
     effective_label_color = labelColor if labelColor is not None else label_color
     # Dual and split badges have two sides, each with a label and a counter, so each part gets its own color.
@@ -880,9 +878,9 @@ async def badge(
     four_part = (not label) and (view == "split" or metric_type == "both")
     if four_part:
         if view == "split":
-            texts = ("Today", format_number(today_unique), "Total", format_number(total_unique))
+            texts = ("Unique visitors today", format_number(today_unique), "Total views", format_number(total_unique))
         else:
-            texts = ("Unique views", format_number(total_unique), "Total visits", format_number(total_loads))
+            texts = ("Unique visitors", format_number(total_unique), "Total views", format_number(total_loads))
         svg_content = render_svg_parts([
             (texts[0], effective_label_color),
             (texts[1], color),
@@ -1039,6 +1037,20 @@ def report(username: str) -> dict[str, Any]:
         type_rows = cur.fetchall()
         client_types = list(type_rows)
 
+        now_ts = time.time()
+        last_30_days = [ist_day(now_ts - i * 86400) for i in range(29, -1, -1)]
+        cur.execute(
+            """SELECT
+                SUBSTRING(ts_ist FROM 1 FOR 10) AS date_ist,
+                COUNT(*) AS loads
+            FROM hits
+            WHERE username=%s AND ts_ist IS NOT NULL AND SUBSTRING(ts_ist FROM 1 FOR 10) >= %s
+            GROUP BY SUBSTRING(ts_ist FROM 1 FOR 10)""",
+            (user, last_30_days[0]),
+        )
+        loads_map = {row["date_ist"]: row["loads"] for row in cur.fetchall()}
+        loads_by_day = [{"date_ist": d, "loads": loads_map.get(d, 0)} for d in last_30_days]
+
     total_loads = tot["camo_loads"] + tot["direct_loads"]
     camo_pct = round((tot["camo_loads"] / total_loads * 100), 1) if total_loads > 0 else 0.0
 
@@ -1058,6 +1070,11 @@ def report(username: str) -> dict[str, Any]:
             else "Connecting host only (GitHub proxy). Repeat visitors cannot be told apart; counts are undercounted."
         ),
         "today_definition": "Visitors first counted today, IST (+05:30). Repeat visits within the dedupe period are not counted again.",
+        "what_this_measures": (
+            "Unique visitors are counted by IP-derived keys and can be inaccurate when IP addresses change. "
+            "Total views are the number of times GitHub's image proxy fetched this badge. "
+            "GitHub caches images, so total views are a lower bound on real profile views."
+        ),
         "burst_collapses": burst_collapses,
         "burst_collapses_note": (
             f"Double loads of the same profile within {BURST_SECONDS} seconds, counted as one visit. "
@@ -1085,6 +1102,7 @@ def report(username: str) -> dict[str, Any]:
             "verified_profile_visits": None,
         },
         "per_day": per_day,
+        "loads_by_day": loads_by_day,
         "client_types": client_types,
         "methodology": {
             "camo_proxied": "Requests routed through GitHub's image proxy (camo.githubusercontent.com) from README embeds.",

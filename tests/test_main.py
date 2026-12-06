@@ -346,24 +346,45 @@ def test_badge_views_split_and_today(client):
     camo_headers = {"User-Agent": "github-camo (abc)"}
     default_resp = client.get("/badge/splituser", headers=camo_headers)
     assert default_resp.status_code == 200
-    assert "Unique views" in default_resp.text
-    assert "Total visits" in default_resp.text
+    assert "Unique visitors" in default_resp.text
+    assert "Total views" in default_resp.text
 
     # Dedicated /unique endpoint
     unique_resp = client.get("/badge/splituser/unique", headers=camo_headers)
     assert unique_resp.status_code == 200
-    assert "Unique Visitors (est.)" in unique_resp.text
+    assert "Unique visitors" in unique_resp.text
 
-    # Split view (today · total)
+    # Split view (Unique visitors today · Total views)
     split_resp = client.get("/badge/splituser?view=split", headers=camo_headers)
     assert split_resp.status_code == 200
-    assert "Today" in split_resp.text
-    assert "Total" in split_resp.text
+    assert "Unique visitors today" in split_resp.text
+    assert "Total views" in split_resp.text
 
     # Today metric
     today_resp = client.get("/badge/splituser?metric=today", headers=camo_headers)
     assert today_resp.status_code == 200
-    assert "Visitors Today (est.)" in today_resp.text
+    assert "Visitors today" in today_resp.text
+
+    # Loads and windows metrics
+    loads_resp = client.get("/badge/splituser?metric=loads", headers=camo_headers)
+    assert loads_resp.status_code == 200
+    assert "Total views" in loads_resp.text
+
+    windows_resp = client.get("/badge/splituser?metric=windows", headers=camo_headers)
+    assert windows_resp.status_code == 200
+    assert "Active windows" in windows_resp.text
+
+
+def test_report_includes_loads_by_day_and_what_this_measures(client):
+    require_test_db()
+    client.get("/badge/reportfields", headers={"User-Agent": "github-camo (rf)"})
+    rep = client.get("/report/reportfields").json()
+    assert "what_this_measures" in rep
+    assert "IP-derived keys" in rep["what_this_measures"]
+    assert "loads_by_day" in rep
+    assert len(rep["loads_by_day"]) == 30
+    assert all("date_ist" in entry and "loads" in entry for entry in rep["loads_by_day"])
+    assert rep["loads_by_day"][-1]["loads"] >= 1
 
 
 def test_dual_badge_colors_each_part_separately(client):
