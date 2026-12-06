@@ -74,8 +74,8 @@ validate_secret(ENV, SECRET_STR)
 SECRET = (SECRET_STR or "dev-secret-change-me").encode("utf-8")
 RATE_LIMIT_PER_MIN = int(os.environ.get("PROFILEPULSE_RATE_LIMIT", "60"))
 WINDOW_SECONDS = int(os.environ.get("PROFILEPULSE_WINDOW_SECONDS", "1800"))  # 30 minutes
-# A visitor is counted once, then not again until this many days have passed since they were last counted.
-DEDUPE_DAYS = int(os.environ.get("PROFILEPULSE_DEDUPE_DAYS", "30"))
+# A visitor is counted once, and never again when 0 (permanent). Set > 0 to re-count after that many days.
+DEDUPE_DAYS = int(os.environ.get("PROFILEPULSE_DEDUPE_DAYS", "0"))
 # Loads of the same profile by the same client type within this many seconds are one visit
 # (a double fetch in one page load), even if they arrive with different viewer keys.
 BURST_SECONDS = int(os.environ.get("PROFILEPULSE_BURST_SECONDS", "60"))
@@ -343,11 +343,12 @@ def prune_old_records(conn: psycopg.Connection, retention_days: int = RAW_RETENT
         deleted = cur.rowcount
         cur.execute("DELETE FROM daily_uniques WHERE ts < %s", (cutoff,))
         cur.execute("DELETE FROM active_windows WHERE ts < %s", (cutoff,))
-        # Visitor hashes are only needed while they can still block a repeat count.
-        cur.execute(
-            "DELETE FROM visitor_seen WHERE last_counted < %s",
-            (time.time() - (DEDUPE_DAYS * 86400.0),),
-        )
+        # Visitor hashes are only pruned when a finite DEDUPE_DAYS window is configured.
+        if DEDUPE_DAYS > 0:
+            cur.execute(
+                "DELETE FROM visitor_seen WHERE last_counted < %s",
+                (time.time() - (DEDUPE_DAYS * 86400.0),),
+            )
     conn.commit()
     return deleted
 
@@ -719,11 +720,20 @@ async def badge(
             )
             in_burst = cur.fetchone() is not None
 
-            # 1b. Atomic unique check: count a visitor only if they are new, or their last
-            #     counted visit is older than DEDUPE_DAYS. A single statement avoids races.
+            # 1b. Atomic unique check: count a visitor only if they are new, or (when DEDUPE_DAYS > 0)
+            #     their last counted visit is older than DEDUPE_DAYS. A single statement avoids races.
             burst_collapsed = 1 if in_burst else 0
             if in_burst:
                 counted_unique = 0
+            elif DEDUPE_DAYS <= 0:
+                cur.execute(
+                    """INSERT INTO visitor_seen (username, visitor_key, via_camo, last_counted, last_counted_ist)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (username, visitor_key, via_camo) DO NOTHING
+                    RETURNING 1""",
+                    (user, key, is_camo, now, stamp),
+                )
+                counted_unique = 1 if cur.fetchone() else 0
             else:
                 cutoff = now - (DEDUPE_DAYS * 86400.0)
                 cur.execute(
@@ -1121,7 +1131,9 @@ def privacy() -> dict[str, Any]:
         "guarantees": [
             "Zero PII: IP addresses and user agents are never stored in raw form. Only coarse client categories (e.g. github-camo, browser, script) and keyed visitor hashes are kept.",
             "Keyed Visitor Hashing: Visitors are identified by HMAC-SHA256 of their IP with a server-side secret. The hash is stable so repeat visits are not counted again, and it cannot be reversed to an IP without the secret.",
-            "Bounded Hash Lifetime: A visitor hash is deleted once that visitor has not been counted for PROFILEPULSE_DEDUPE_DAYS (default 30 days). Raw telemetry is purged after RAW_RETENTION_DAYS.",
+            (
+                "Visitor Hash Retention: Visitor hashes in visitor_seen are kept permanently to prevent repeat counting (or deleted after PROFILEPULSE_DEDUPE_DAYS if > 0). Raw telemetry in hits is purged after RAW_RETENTION_DAYS."
+            ),
             "No Cookies: ProfilePulse sets zero cookies and performs no cross-site user tracking.",
         ],
         "retention_policy": {

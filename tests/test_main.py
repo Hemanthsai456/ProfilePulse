@@ -341,6 +341,29 @@ def test_repeat_visitor_counted_once_per_dedupe_period(client, monkeypatch):
     assert rep["metrics"]["camo_proxied"]["total_uniques_est"] == 2
 
 
+def test_permanent_dedupe_never_recounts_when_dedupe_days_zero(client, monkeypatch):
+    require_test_db()
+    monkeypatch.setattr(app_module, "TRUST_PROXY", True)
+    monkeypatch.setattr(app_module, "DEDUPE_DAYS", 0)
+    monkeypatch.setattr(app_module, "BURST_SECONDS", 0)
+    headers = {"User-Agent": "github-camo (perm)", "X-Forwarded-For": "198.51.100.55"}
+
+    client.get("/badge/permuser", headers=headers)
+    conn = app_module.get_db()
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE visitor_seen SET last_counted = last_counted - %s WHERE username = %s",
+            (365 * 86400.0, "permuser"),
+        )
+    conn.commit()
+    conn.close()
+
+    client.get("/badge/permuser", headers=headers)
+    rep = client.get("/report/permuser").json()
+    assert rep["metrics"]["camo_proxied"]["total_uniques_est"] == 1
+    assert rep["metrics"]["camo_proxied"]["badge_loads"] == 2
+
+
 def test_badge_views_split_and_today(client):
     require_test_db()
     camo_headers = {"User-Agent": "github-camo (abc)"}

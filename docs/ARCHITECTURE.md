@@ -22,8 +22,8 @@ ProfilePulse (/badge/{username})
       ├── 7. Deduplication (PostgreSQL, atomic statements)
       │         ├── burst check: a counted load of the same profile and client type within
       │         │   PROFILEPULSE_BURST_SECONDS (default 60) is one page load, not a new visitor
-      │         ├── visitor_seen (username, visitor_key, via_camo): counted again only after
-      │         │   PROFILEPULSE_DEDUPE_DAYS (default 30) since last_counted
+      │         ├── visitor_seen (username, visitor_key, via_camo): counted once permanently
+      │         │   when PROFILEPULSE_DEDUPE_DAYS=0 (default), or after PROFILEPULSE_DEDUPE_DAYS
       │         └── active_windows (username, window_id, via_camo)
       ├── 8. Update O(1) Pre-Aggregated Totals (user_totals, daily_stats)
       └── 9. Render Sanitized SVG Badge (strict CSP & cache-control headers)
@@ -41,7 +41,7 @@ GitHub README images are fetched through GitHub's Camo proxy (`camo.githubuserco
 
 - **`user_totals`**: Fast $O(1)$ read table storing cumulative camo and direct unique/load/window counters per username.
 - **`daily_stats`**: Aggregate daily counters per `(username, day)` (used by the `today` views metric and `/report`). Retained indefinitely.
-- **`visitor_seen`**: Visitor dedupe table with primary key `(username, visitor_key, via_camo)` and `last_counted`. A visitor is counted again only after `PROFILEPULSE_DEDUPE_DAYS`. Rows older than that are deleted, so visitor hashes are not kept longer than needed.
+- **`visitor_seen`**: Visitor dedupe table with primary key `(username, visitor_key, via_camo)` and `last_counted`. Kept permanently by default (`PROFILEPULSE_DEDUPE_DAYS=0`) so repeat visitors are never counted again; if `PROFILEPULSE_DEDUPE_DAYS > 0`, rows older than that are pruned.
 - **`daily_uniques`**: Legacy table from the daily-key design. No longer written. Existing rows are kept and pruned after 30 days. Planned for removal once no one needs the history.
 - **`active_windows`**: Deduplication table for 30-minute time blocks `(username, window_id, via_camo)`. Pruned after 30 days.
 - **`hits`**: Telemetry log storing timestamp (`DOUBLE PRECISION`), IST timestamp (`ts_ist`), day, username, visitor hash, coarse client category, camo flag, conditional flag, unique flag, burst-collapse flag, X-Forwarded-For entry count (`xff_count`), and IP version (`ip_version`). Never stores raw IPs. Pruned after 30 days.

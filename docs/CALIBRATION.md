@@ -22,7 +22,7 @@ Fill in **Observed** from the SQL query below after each step.
 | 1 | Desktop, GitHub signed in | Open profile once | 1 | | |
 | 2 | Same desktop | Refresh 3 times within 5 minutes | 0 | | |
 | 3 | Same desktop | Open profile again 2 hours later | 0 | | |
-| 4 | Same desktop, next day | Open profile after IST midnight | 0 (within 30 days) | | |
+| 4 | Same desktop, next day | Open profile after IST midnight | 0 (permanent dedupe) | | |
 | 5 | Phone, GitHub app | Open profile | 1 | | |
 | 6 | Phone browser, Wi-Fi then mobile data | Open profile on Wi-Fi, then again on mobile data | 1 more (known limit: IP change) | | |
 | 7 | Logged-out private window | Open profile | 1 | | |
